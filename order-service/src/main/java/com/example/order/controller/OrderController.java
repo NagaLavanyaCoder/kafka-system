@@ -30,7 +30,8 @@ public class OrderController {
 
     @PostMapping
     public ResponseEntity<OrderResponse> createOrder(@Valid @RequestBody OrderRequest request) {
-        log.info("POST /api/orders - customer={}", request.getCustomerName());
+        log.info("POST /api/orders - customer={}", request.getCustomerName())
+        ;
         OrderResponse response = orderService.createOrder(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }

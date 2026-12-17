@@ -91,6 +91,7 @@ services:
         condition: service_healthy
     ports:
       - "${ORDER_SERVICE_PORT:-8085}:8085"
+      - "5005:5005"
     environment:
       MYSQL_HOST: mysql-order
       MYSQL_PORT: 3306
@@ -98,10 +99,29 @@ services:
       MYSQL_USER: ${MYSQL_ORDER_USER:-order_user}
       MYSQL_PASSWORD: ${MYSQL_ORDER_PASSWORD:-order_pass}
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      JAVA_TOOL_OPTIONS: "-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005"
     networks:
       - kop-network
     restart: on-failure
 
+
+  notification-service:
+    build:
+      context: ./notification-service
+      dockerfile: Dockerfile
+    container_name: kop-notification-service
+    depends_on:
+      kafka:
+        condition: service_healthy
+    ports:
+      - "${NOTIFICATION_SERVICE_PORT:-8087}:8087"
+      - "5007:5007"
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      JAVA_TOOL_OPTIONS: "-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5007"
+    networks:
+      - kop-network
+    restart: on-failure
   payment-service:
     build:
       context: ./payment-service
@@ -114,6 +134,7 @@ services:
         condition: service_healthy
     ports:
       - "${PAYMENT_SERVICE_PORT:-8086}:8086"
+      - "5006:5006"
     environment:
       MYSQL_HOST: mysql-payment
       MYSQL_PORT: 3306
@@ -121,9 +142,25 @@ services:
       MYSQL_USER: ${MYSQL_PAYMENT_USER:-payment_user}
       MYSQL_PASSWORD: ${MYSQL_PAYMENT_PASSWORD:-payment_pass}
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      JAVA_TOOL_OPTIONS: "-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5006"
     networks:
       - kop-network
     restart: on-failure
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: kop-kafka-ui
+    depends_on:
+      kafka:
+        condition: service_healthy
+    ports:
+      - "8090:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: kop-local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+    networks:
+      - kop-network
+    restart: on-failure 
 
 networks:
   kop-network:

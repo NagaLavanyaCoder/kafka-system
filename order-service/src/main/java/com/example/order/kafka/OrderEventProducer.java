@@ -25,7 +25,7 @@ public class OrderEventProducer {
                 orderCreatedTopic, event.getOrderId(), event.getEventType());
 
         CompletableFuture<SendResult<String, OrderEvent>> future =
-                kafkaTemplate.send(orderCreatedTopic, String.valueOf(event.getOrderId()), event);
+        		kafkaTemplate.send(orderCreatedTopic, String.valueOf(event.getOrderId()), event);
 
         future.whenComplete((result, ex) -> {
             if (ex != null) {

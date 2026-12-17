@@ -1,0 +1,122 @@
+# Docker + Kafka + Eclipse Remote Debugging Complete Guide
+
+## 1. Quick Troubleshooting Matrix (Symptom -> Root Cause -> Fix)
+
+| Issue / Symptom | Exact Root Cause | Quick Fix |
+| :--- | :--- | :--- |
+| **`Connection refused` in Eclipse (`5005` / `5006`)** | Container port map avvaledu or JVM JDWP flags tho start avvaledu. | `docker-compose.yml` lo `JAVA_TOOL_OPTIONS` and port mapping verify chesi `docker compose up -d --build` run cheyandi. |
+| **Breakpoint blue dot meeda `✓` tick ledu** | Container lo run avuthunna `.class` files Eclipse code tho sync lo levu. | Code/config change tarvata image rebuild cheyandi; Eclipse lo **Project -> Clean...** cheyandi. |
+| **`✓` tick undi, logs vasthunnayi, kaani breakpoint hit avvatledhu** | Stale JDWP socket session or wrong service port (`5005` vs `5006`) ki attach ayyaru. | Eclipse **Debug** view lo **Disconnect** (`Ctrl+Alt+F9`) chesi malli **Remote Java Application** (`5005` / `5006`) attach cheyandi. |
+| **`consumer poll timeout has expired` / `LeaveGroup` in logs** | Breakpoint daggara 5 mins kante ekkuva sepu aagadam valla Kafka consumer group drop ayyindi. | Local dev properties lo `max.poll.interval.ms` penchandi (`1800000` = 30 mins). |
+| **Order create ayyindi kaani Payment DB update avvatledhu** | Kafka broker unhealthy, topic name mismatch, or JSON deserializer error. | `docker logs kop-payment-service` lo `Exception` / `DeserializationException` check cheyandi. |
+
+---
+
+## 2. Container Status, Ports & JDWP Verification Commands
+
+```powershell
+# 1. All containers status and mapped ports choodadaniki
+docker ps -a --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
+
+# 2. Specific container debug & API ports verify cheyyadaniki
+docker port kop-order-service
+docker port kop-payment-service
+
+# 3. JVM lo JDWP port 5005 / 5006 listen avthunda ledo choodadaniki
+docker logs kop-order-service | findstr /i "jdwp dt_socket 5005"
+docker logs kop-payment-service | findstr /i "jdwp dt_socket 5006"
+
+# 4. Container lo environment variables (JAVA_TOOL_OPTIONS, KAFKA_BOOTSTRAP_SERVERS) check cheyyadaniki
+docker inspect kop-order-service --format "{{range .Config.Env}}{{println .}}{{end}}"
+docker inspect kop-payment-service --format "{{range .Config.Env}}{{println .}}{{end}}"
+```
+
+---
+
+## 3. Service Logs & Live Debugging Commands
+
+```powershell
+# Last 40 lines logs choodadaniki
+docker logs --tail 40 kop-order-service
+docker logs --tail 40 kop-payment-service
+
+# Live logs follow cheyyadaniki (Ctrl+C to exit)
+docker logs -f kop-order-service
+docker logs -f kop-payment-service
+
+# Logs lo errors / exceptions / warnings matrame filter cheyyadaniki
+docker logs kop-order-service | findstr /i "error exception warn"
+docker logs kop-payment-service | findstr /i "error exception warn"
+```
+
+---
+
+## 4. Kafka Topics & Consumer Groups Inspection Commands
+
+```powershell
+# Kafka container lo unna topics list choodadaniki
+docker exec -it kop-kafka kafka-topics --bootstrap-server localhost:29092 --list
+
+# Consumer groups list choodadaniki
+docker exec -it kop-kafka kafka-consumer-groups --bootstrap-server localhost:29092 --list
+
+# Specific consumer group lag & partition assignment check cheyyadaniki
+docker exec -it kop-kafka kafka-consumer-groups --bootstrap-server localhost:29092 --describe --group payment-service-group
+docker exec -it kop-kafka kafka-consumer-groups --bootstrap-server localhost:29092 --describe --group order-service-group
+```
+
+---
+
+## 5. Build, Rebuild & Restart Commands
+
+```powershell
+# Single service rebuild & restart (Java code marchinappudu)
+docker compose up -d --build order-service
+docker compose up -d --build payment-service
+
+# Rendu services okesari rebuild & restart
+docker compose up -d --build order-service payment-service
+
+# Complete stack restart (containers only, MySQL DB data safe)
+docker compose down
+docker compose up -d --build
+
+# Fresh start with DB volumes wipe (clean DB kavali ante matrame)
+docker compose down -v
+docker compose up -d --build
+```
+
+---
+
+## 6. Recommended Configuration Snippets
+
+### `docker-compose.yml` JDWP Environment Variables
+```yaml
+# order-service
+JAVA_TOOL_OPTIONS: "-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005"
+
+# payment-service
+JAVA_TOOL_OPTIONS: "-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5006"
+```
+
+### `application.properties` (Breakpoint Daggara Kafka Timeout Kakunda)
+```properties
+# Breakpoint daggara 30 mins varaku aagina consumer group drop avvakunda
+spring.kafka.consumer.properties.max.poll.interval.ms=1800000
+```
+
+---
+
+## 7. Eclipse Remote Debug Checklist & Shortcuts
+
+1. **Two Separate Remote Java Application Configurations:**
+   * `order-service` -> **Host:** `127.0.0.1` | **Port:** `5005` | **Project:** `order-service`
+   * `payment-service` -> **Host:** `127.0.0.1` | **Port:** `5006` | **Project:** `payment-service`
+2. **Breakpoint Placement:** Method signature / `@KafkaListener` annotation meeda kakunda method lopala executable line (`log.info(...)` or service call) meeda pettandi.
+3. **Hit Avvakapothe Instant Reset:** **Debug** view -> **Disconnect** (`Ctrl+Alt+F9`) -> malli **Debug** click chesi new API request pampandi.
+4. **Useful Eclipse Debug Shortcuts:**
+   * `F5` — Step Into (method lopalki velladaniki)
+   * `F6` — Step Over (next line ki velladaniki)
+   * `F7` — Step Return (current method nunchi bayataki ravadaniki)
+   * `F8` — Resume (next breakpoint varaku run cheyyadaniki)
+   * `Ctrl+Alt+F9` — Disconnect remote debug session
